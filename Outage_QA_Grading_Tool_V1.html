@@ -175,7 +175,24 @@
   .output{margin-top:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
   .output .oh{padding:12px 16px;border-bottom:1px solid var(--line-2);display:flex;justify-content:space-between;align-items:center}
   .output .oh h3{margin:0;font-size:13.5px;letter-spacing:.02em}
-  .output pre{margin:0;padding:16px;font-family:var(--mono);font-size:12px;line-height:1.6;white-space:pre-wrap;color:var(--text);background:#fbfcfe;max-height:360px;overflow:auto}
+  .output pre{display:none}
+  .output .rich{margin:0;padding:18px 20px;font-family:var(--sans);font-size:13.5px;line-height:1.55;color:var(--text);background:#fbfcfe;max-height:420px;overflow:auto}
+  .rich .r-title{font-size:16px;font-weight:700;color:var(--ink);margin-bottom:12px}
+  .rich .r-h{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
+  .rich .r-h:first-of-type{margin-top:0}
+  .rich table{border-collapse:collapse;margin-bottom:4px}
+  .rich table td{padding:3px 0;font-size:13.5px}
+  .rich table td.r-nm{color:var(--muted);padding-right:16px;min-width:110px}
+  .rich table td.r-val{font-weight:700;font-family:var(--mono);font-size:13px}
+  .rich .r-line{margin:4px 0}
+  .rich .r-line b{color:var(--ink)}
+  .rich .r-badge{display:inline-block;padding:3px 11px;border-radius:999px;font-weight:700;font-size:11.5px;letter-spacing:.03em}
+  .rich .r-tag{display:inline-block;padding:1px 7px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.04em;margin-right:6px;vertical-align:1px}
+  .rich .r-comm{font-weight:700;color:var(--ink);margin:12px 0 4px;font-size:12.5px;letter-spacing:.02em}
+  .rich .r-comm:first-of-type{margin-top:4px}
+  .rich .r-item{margin:5px 0 5px 4px}
+  .rich .r-note{margin:3px 0 3px 22px;color:var(--muted);font-style:italic;font-size:12.5px}
+  .rich .r-empty{color:var(--muted-2);font-style:italic}
   .copybtn{background:var(--brand);color:#fff;border:0;border-radius:7px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
   .copied{color:var(--above);font-size:12px;font-weight:600;margin-left:10px;opacity:0;transition:opacity .15s}
   .copied.show{opacity:1}
@@ -362,6 +379,7 @@
       <div class="oh"><h3>Results for ADO card</h3>
         <div><button class="copybtn" id="copyBtn" type="button">Copy results</button><span class="copied" id="copied">Copied</span></div>
       </div>
+      <div class="rich" id="outRich"></div>
       <pre id="outText"></pre>
     </div>
 
@@ -536,10 +554,13 @@
     $$('[data-nkey]').forEach(el=>{
       const sec = el.closest('section.card'); if(sec && sec.hidden) return;
       const note = (noteText[el.dataset.nkey]||'').trim();
-      let missed = false;
-      if(el.classList.contains('attr')) missed = el.dataset.state==='miss';
-      else if(el.classList.contains('pt') && !el.hasAttribute('data-bonus')) missed = el.dataset.state==='miss';
-      if(missed || note) out.push({comm:commOf(el), label:labelOf(el), missed, note});
+      let kind = null;
+      if(el.classList.contains('attr')) kind = el.dataset.state==='miss' ? 'miss' : null;
+      else if(el.classList.contains('pt')){
+        if(el.hasAttribute('data-bonus')) kind = el.dataset.state==='met' ? 'bonus' : null;
+        else kind = el.dataset.state==='miss' ? 'miss' : null;
+      }
+      if(kind || note) out.push({comm:commOf(el), label:labelOf(el), kind, note});
     });
     return out;
   }
@@ -734,6 +755,66 @@
   }
 
   function tierName(t){ return t==='Above'?'Above Benchmark':t==='At'?'At Benchmark':t==='Below'?'Below Benchmark':'Not graded'; }
+  function tierColors(t){
+    if(t==='Above') return {bg:'#E4F3EC',fg:'#0f5e43'};
+    if(t==='At') return {bg:'#FBF1DC',fg:'#8a5c0e'};
+    if(t==='Below') return {bg:'#FAE7E9',fg:'#822530'};
+    return {bg:'#E7ECF3',fg:'#5C6B84'};
+  }
+
+  function buildRichHTML(d){
+    const badge = (label,t)=>{ const c=tierColors(t); return '<span style="display:inline-block;padding:3px 11px;border-radius:999px;font-weight:700;font-size:11.5px;letter-spacing:.03em;background:'+c.bg+';color:'+c.fg+';">'+esc(label)+'</span>'; };
+    const tag = kind=>{
+      const c = kind==='miss' ? {bg:'#FAE7E9',fg:'#822530'} : kind==='bonus' ? {bg:'#E4F3EC',fg:'#0f5e43'} : {bg:'#E8EFFB',fg:'#2F5D97'};
+      const label = kind==='miss' ? 'MISS' : kind==='bonus' ? 'BONUS' : 'NOTE';
+      return '<span style="display:inline-block;padding:1px 7px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.04em;margin-right:6px;background:'+c.bg+';color:'+c.fg+';">'+label+'</span>';
+    };
+
+    let h = '<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1B2333;">';
+    h += '<div style="font-size:17px;font-weight:700;color:#0F1E3D;margin:0 0 14px 0;">QA Findings</div>';
+
+    h += '<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5C6B84;margin:0 0 8px 0;">Per Comm Type</div>';
+    h += '<table style="border-collapse:collapse;margin-bottom:4px;">';
+    const rows = [];
+    if(d.present.adv) rows.push(['Advisory', null, 'attr']);
+    if(d.present.fdp) rows.push(['FDP', d.fdpPct, 'score']);
+    if(d.present.upd) rows.push(['Updates', d.updPct, 'score']);
+    if(d.present.src) rows.push(['SRC', null, 'attr']);
+    if(d.present.drs) rows.push(['DRS', d.drsPct, 'score']);
+    rows.forEach(r=>{
+      const nm=r[0], pc=r[1], type=r[2];
+      let val;
+      if(type==='attr') val = '<span style="color:#8492A8;font-weight:600;font-size:12.5px;">attributes only</span>';
+      else if(pc==null) val = '<span style="color:#8492A8;font-weight:600;font-size:12.5px;">not graded</span>';
+      else { const t=tierOf(pc); const c=tierColors(t); val = '<span style="font-weight:700;font-family:Consolas,monospace;font-size:13px;color:'+c.fg+';">'+pc+'%</span>'; }
+      h += '<tr><td style="padding:3px 16px 3px 0;color:#5C6B84;">'+esc(nm)+'</td><td style="padding:3px 0;">'+val+'</td></tr>';
+    });
+    h += '</table>';
+
+    h += '<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5C6B84;margin:16px 0 8px 0;">Scoring</div>';
+    h += '<div style="margin:4px 0;">Raw quality score: <b>'+(d.hasScored? d.rawPct+'%':'not graded')+'</b>'+(d.hasScored?' '+badge(tierName(d.rawTier), d.rawTier):'')+'</div>';
+    h += '<div style="margin:4px 0;">Adjusted score: <b>'+(d.hasScored? d.adjPct+'%':'-')+'</b></div>';
+    h += '<div style="margin:10px 0 4px 0;">Final Benchmark: '+badge(tierName(d.finalTier).toUpperCase(), d.finalTier)+'</div>';
+
+    h += '<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5C6B84;margin:16px 0 8px 0;">Attribute &amp; Grammar</div>';
+    h += '<div style="margin:4px 0;">Attribute misses: <b>'+d.primary+'</b> primary, <b>'+d.secondary+'</b> secondary</div>';
+    h += '<div style="margin:4px 0;">Grammar misses: <b>'+d.grErr+'</b> comm'+(d.grErr===1?'':'s')+(d.grErr>=3?' <span style="color:#B23A48;font-weight:700;">(downgrade applied)</span>':'')+'</div>';
+
+    const items = collectFindings();
+    h += '<div style="font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5C6B84;margin:16px 0 8px 0;">Findings</div>';
+    if(items.length){
+      let cur=null;
+      items.forEach(it=>{
+        if(it.comm!==cur){ h += '<div style="font-weight:700;color:#0F1E3D;margin:12px 0 4px 0;font-size:12.5px;letter-spacing:.02em;">'+esc(it.comm)+'</div>'; cur=it.comm; }
+        h += '<div style="margin:5px 0 5px 4px;">'+tag(it.kind)+'<span style="font-weight:600;">'+esc(it.label)+'</span></div>';
+        if(it.note) h += '<div style="margin:3px 0 3px 22px;color:#5C6B84;font-style:italic;font-size:12.5px;">&quot;'+esc(it.note)+'&quot;</div>';
+      });
+    } else {
+      h += '<div style="color:#8492A8;font-style:italic;">No findings recorded.</div>';
+    }
+    h += '</div>';
+    return h;
+  }
 
   function buildOutput(d){
     const L = [];
@@ -759,24 +840,37 @@
       let cur=null;
       items.forEach(it=>{
         if(it.comm!==cur){ L.push('  ['+it.comm+']'); cur=it.comm; }
-        L.push('    - '+(it.missed?'MISS':'NOTE')+'  '+it.label);
+        L.push('    - '+(it.kind==='miss'?'MISS':it.kind==='bonus'?'BONUS':'NOTE')+'  '+it.label);
         if(it.note) L.push('             > '+it.note.replace(/\s*\n\s*/g,' / '));
       });
     }
     $('#outText').textContent = L.join('\n');
+    $('#outRich').innerHTML = buildRichHTML(d);
   }
 
   function copyResults(){
-    const txt = $('#outText').textContent;
+    const html = $('#outRich').innerHTML;
+    const text = $('#outText').textContent;
     const done = ()=>{ const c=$('#copied'); c.classList.add('show'); setTimeout(()=>c.classList.remove('show'),1400); };
-    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(fallback); }
-    else fallback();
-    function fallback(){
+    function fallbackExec(){
       const r=document.createRange(); r.selectNode($('#outText'));
       const sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
       try{ document.execCommand('copy'); }catch(e){}
       sel.removeAllRanges(); done();
     }
+    function plainOnly(){
+      if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text).then(done).catch(fallbackExec); }
+      else fallbackExec();
+    }
+    if(navigator.clipboard && window.ClipboardItem){
+      try{
+        const item = new ClipboardItem({
+          'text/html': new Blob([html], {type:'text/html'}),
+          'text/plain': new Blob([text], {type:'text/plain'})
+        });
+        navigator.clipboard.write([item]).then(done).catch(plainOnly);
+      } catch(e){ plainOnly(); }
+    } else { plainOnly(); }
   }
   $('#copyBtn').addEventListener('click', copyResults);
   $('#copyBtn2').addEventListener('click', copyResults);
