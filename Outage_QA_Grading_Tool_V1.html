@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Outage QA Grading Tool</title>
+<style>
+  :root{
+    --ink:#0F1E3D; --ink-2:#16294d; --ink-3:#243a63;
+    --paper:#EEF1F5; --surface:#FFFFFF; --line:#D7DEE8; --line-2:#E7ECF3;
+    --text:#1B2333; --muted:#5C6B84; --muted-2:#8492A8;
+    --brand:#2F5D97; --brand-soft:#E8EFFB;
+    --above:#1B7F5C; --above-soft:#E4F3EC;
+    --at:#B57A15; --at-soft:#FBF1DC;
+    --below:#B23A48; --below-soft:#FAE7E9;
+    --focus:#5B8DEF;
+    --mono:ui-monospace,"Cascadia Mono","Consolas","SF Mono",monospace;
+    --sans:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;
+    --radius:10px; --shadow:0 1px 2px rgba(15,30,61,.06),0 6px 20px rgba(15,30,61,.06);
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;font-family:var(--sans);color:var(--text);background:var(--paper);line-height:1.45;font-size:15px}
+
+  header.mast{background:var(--ink);color:#fff;padding:18px 24px;border-bottom:3px solid var(--brand)}
+  .mast-inner{max-width:1180px;margin:0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+  .mast h1{font-size:19px;margin:0;letter-spacing:.02em;font-weight:600}
+  .mast .eyebrow{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:#9DB4DA;margin:0 0 4px}
+  .mast .sub{font-size:12.5px;color:#B9C7E2;margin-top:5px;max-width:680px}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 24px 80px;display:grid;grid-template-columns:1fr 344px;gap:26px;align-items:start}
+  main{min-width:0}
+  aside{position:sticky;top:16px}
+
+  .present{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;margin-bottom:20px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .present .lbl{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-right:4px}
+  .seg{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 11px;cursor:pointer;user-select:none;font-size:13.5px;font-weight:500;color:var(--muted);transition:all .12s}
+  .seg input{position:absolute;opacity:0;width:0;height:0}
+  .seg .dot{width:9px;height:9px;border-radius:50%;background:var(--line);transition:background .12s}
+  .seg:has(input:checked){border-color:var(--brand);color:var(--ink);background:var(--brand-soft)}
+  .seg:has(input:checked) .dot{background:var(--brand)}
+  .seg:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+
+  section.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:20px;overflow:hidden}
+  section.card[hidden]{display:none}
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:linear-gradient(180deg,#fbfcfe,#f4f7fb);border-bottom:1px solid var(--line-2)}
+  .card-head h2{font-size:15.5px;margin:0;font-weight:600;letter-spacing:.01em}
+  .card-head .maxpts{font-size:11px;font-weight:600;color:var(--muted);font-family:var(--mono);letter-spacing:.02em}
+  .card-head .pill{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#fff;background:var(--ink-3);padding:3px 9px;border-radius:999px;font-weight:600}
+  .card-body{padding:6px 18px 18px}
+
+  .grp{padding:14px 0;border-bottom:1px dashed var(--line-2)}
+  .grp:last-child{border-bottom:0}
+  .grp > .grp-title{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .grp > .grp-title .hint{font-weight:500;letter-spacing:0;text-transform:none;color:var(--muted-2);font-size:11.5px}
+
+  /* attribute row: name + tri-state segmented control */
+  .attr{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;background:#fcfdff}
+  .attr .name{font-size:13.5px;flex:1}
+  .attr .sev{font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-2);margin-left:8px;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-weight:600}
+  .attr .sev.pri{color:#8a4a2f;border-color:#e6cabb;background:#fbf1ea}
+  .attr .sev.sec{color:#4a5c7a;border-color:#d5deeb;background:#eef2f8}
+  .tri-sw{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none;background:#fff}
+  .tri-sw .ts-opt{border:0;background:#fff;color:var(--muted-2);font-size:11px;font-weight:700;letter-spacing:.03em;padding:6px 12px;cursor:pointer;font-family:var(--sans);border-right:1px solid var(--line-2);min-width:34px}
+  .tri-sw .ts-opt:last-child{border-right:0}
+  .tri-sw .ts-opt:hover{background:#f2f6fc}
+  .attr[data-state="miss"] .ts-opt[data-v="miss"]{background:var(--below);color:#fff}
+  .attr[data-state="na"] .ts-opt[data-v="na"]{background:var(--line-2);color:var(--muted)}
+  .attr[data-state="met"] .ts-opt[data-v="met"]{background:var(--above);color:#fff}
+  .attr[data-state="miss"]{border-color:#e7c2c7}
+  .attr[data-state="met"]{border-color:#c5e4d5}
+
+  /* point item: click to cycle blank -> check -> x -> blank */
+  .pt{display:flex;gap:10px;align-items:flex-start;padding:8px 9px;border-radius:7px;cursor:pointer;font-size:13.5px;user-select:none}
+  .pt:hover{background:#f6f9fd}
+  .tri{width:20px;height:20px;border:1.6px solid var(--line);border-radius:5px;flex:none;margin-top:1px;position:relative;background:#fff;transition:all .1s}
+  .pt[data-state="met"] .tri{background:var(--above);border-color:var(--above)}
+  .pt[data-state="met"] .tri::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .pt[data-state="miss"] .tri{background:var(--below);border-color:var(--below)}
+  .pt[data-state="miss"] .tri::before,.pt[data-state="miss"] .tri::after{content:"";position:absolute;left:8.5px;top:3px;width:2px;height:13px;background:#fff;border-radius:1px}
+  .pt[data-state="miss"] .tri::before{transform:rotate(45deg)}
+  .pt[data-state="miss"] .tri::after{transform:rotate(-45deg)}
+  .pt .ptval{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted-2);flex:none;padding-left:8px}
+  .pt.bonus .ptval{color:var(--brand)}
+  .pt.bonus{background:#f6f9ff}
+
+  .mean{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+  .mean label{flex:1;min-width:120px;border:1px solid var(--line);border-radius:8px;padding:9px 11px;cursor:pointer;display:flex;gap:9px;align-items:flex-start;font-size:12.5px;transition:all .12s;background:#fff}
+  .mean label:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+  .mean input{margin-top:2px}
+  .mean .sc{font-family:var(--mono);font-weight:700;color:var(--brand)}
+  .mean b{display:block;font-size:12.5px;margin-bottom:1px}
+  .mean span.d{color:var(--muted);font-size:11.5px;line-height:1.35}
+  .mean label.na b{color:var(--muted)}
+
+  /* notes */
+  .nwrap{margin:3px 0}
+  .nrow{display:flex;align-items:stretch;gap:6px}
+  .nrow > .pt,.nrow > .attr{flex:1;margin:0}
+  .noteBtn{flex:none;align-self:center;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;color:var(--muted-2);border-radius:6px;padding:5px 9px;font-size:11px;cursor:pointer;font-family:var(--sans);white-space:nowrap;height:fit-content}
+  .noteBtn:hover{border-color:var(--brand);color:var(--brand)}
+  .noteBtn .nb-ico{font-size:11px;line-height:1}
+  .noteBtn.has{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:600}
+  .noteBtn.open{border-color:var(--brand);color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+  .neditor{margin:6px 0 2px}
+  .neditor[hidden]{display:none}
+  .neditor .ne-inner{border:1px solid var(--brand);border-radius:8px;background:var(--brand-soft);padding:9px}
+  .neditor .ne-tag{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--brand);font-weight:700;margin-bottom:6px}
+  .neditor textarea{width:100%;border:1px solid var(--line);border-radius:6px;padding:8px;font-family:var(--sans);font-size:13px;resize:vertical;min-height:54px;background:#fff}
+  .neditor textarea:focus{outline:2px solid var(--focus);outline-offset:1px}
+  .neditor .ne-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:7px}
+  .neditor .ne-save{background:var(--brand);color:#fff;border:0;border-radius:6px;padding:6px 16px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:var(--sans)}
+  .neditor .ne-clear{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer;font-family:var(--sans)}
+
+  .update-card{border:1px solid var(--line);border-radius:9px;margin:12px 0;background:#fbfcfe}
+  .uc-head{display:flex;align-items:center;justify-content:space-between;padding:9px 13px;border-bottom:1px solid var(--line-2);background:#f3f6fb;border-radius:9px 9px 0 0}
+  .uc-head .t{font-size:12.5px;font-weight:700;letter-spacing:.03em;color:var(--ink)}
+  .uc-head .uscore{font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .uc-body{padding:6px 13px 12px}
+  .rm{background:none;border:1px solid var(--line);color:var(--muted);border-radius:6px;padding:3px 9px;font-size:11.5px;cursor:pointer}
+  .rm:hover{border-color:var(--below);color:var(--below)}
+  .add{background:var(--brand-soft);border:1px dashed var(--brand);color:var(--brand);border-radius:8px;padding:10px;width:100%;font-size:13.5px;font-weight:600;cursor:pointer;margin-top:6px;font-family:var(--sans)}
+  .add:hover{background:#dfeafb}
+
+  .console{background:var(--ink);color:#fff;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(15,30,61,.22)}
+  .console .verdict{padding:18px;text-align:center;transition:background .2s}
+  .console .verdict .vlabel{font-size:10.5px;letter-spacing:.24em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+  .console .verdict .vtier{font-size:26px;font-weight:700;letter-spacing:.01em;margin:3px 0 2px}
+  .console .verdict .vpct{font-family:var(--mono);font-size:13px;color:rgba(255,255,255,.85)}
+  .verdict.v-Above{background:linear-gradient(180deg,#177a58,#0f5e43)}
+  .verdict.v-At{background:linear-gradient(180deg,#b07714,#8a5c0e)}
+  .verdict.v-Below{background:linear-gradient(180deg,#a8323f,#822530)}
+  .verdict.v-NA{background:var(--ink-2)}
+  .rawrow{display:flex;justify-content:space-between;padding:11px 18px;background:var(--ink-2);border-bottom:1px solid #22345a;font-size:12px;align-items:center}
+  .rawrow .k{color:rgba(255,255,255,.65);letter-spacing:.08em;text-transform:uppercase;font-size:10.5px}
+  .rawrow .v{font-family:var(--mono);font-size:14px;font-weight:600}
+  .chip{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-left:6px}
+  .chip.Above{background:var(--above-soft);color:#0f5e43}
+  .chip.At{background:var(--at-soft);color:#8a5c0e}
+  .chip.Below{background:var(--below-soft);color:#822530}
+  .chip.NA{background:#33456b;color:#b9c7e2}
+  .meters{padding:12px 18px;background:var(--ink-2)}
+  .meter{margin:9px 0}
+  .meter .top{display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:4px}
+  .meter .top .nm{color:rgba(255,255,255,.82);letter-spacing:.04em}
+  .meter .top .pc{font-family:var(--mono);color:#fff;font-weight:600}
+  .meter .bar{height:7px;border-radius:999px;background:#2b3f66;overflow:hidden}
+  .meter .fill{height:100%;border-radius:999px;width:0;transition:width .2s,background .2s}
+  .meter.faint .top .pc{color:rgba(255,255,255,.55);font-size:10.5px;font-family:var(--sans)}
+  .flags{padding:14px 18px;background:var(--ink)}
+  .flags .ft{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.6);margin-bottom:8px}
+  .flags ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+  .flags li{font-size:12px;display:flex;gap:8px;align-items:flex-start;color:rgba(255,255,255,.9)}
+  .flags li::before{content:"";width:7px;height:7px;border-radius:50%;margin-top:5px;flex:none;background:var(--below)}
+  .flags li.warn::before{background:var(--at)}
+  .flags li.info::before{background:#5b8def}
+  .flags li.clean{color:rgba(255,255,255,.6)}
+  .flags li.clean::before{background:var(--above)}
+  .cnotes{padding:14px 18px;background:var(--ink-2);border-top:1px solid #22345a}
+  .cnotes .ft{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.6);margin-bottom:8px}
+  .cnotes .cn-grp{margin-bottom:9px}
+  .cnotes .cn-grp:last-child{margin-bottom:0}
+  .cnotes .cn-comm{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:#9DB4DA;font-weight:700;margin-bottom:4px}
+  .cnotes .cn-item{font-size:12px;margin:4px 0;padding-left:9px;border-left:2px solid var(--brand)}
+  .cnotes .cn-lbl{display:block;color:rgba(255,255,255,.55);font-size:10.5px;line-height:1.3}
+  .cnotes .cn-txt{color:#fff;line-height:1.4}
+  .console .actions{padding:14px 18px;background:var(--ink);border-top:1px solid #22345a;display:flex;gap:8px}
+  .btn{flex:1;border:0;border-radius:8px;padding:10px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:var(--sans)}
+  .btn.primary{background:#fff;color:var(--ink)}
+  .btn.primary:hover{background:#eef1f5}
+  .btn.ghost{background:transparent;color:#fff;border:1px solid #33456b}
+  .btn.ghost:hover{border-color:#5b8def}
+  .btn.ghost.arm{border-color:var(--at);color:#ffd98a;background:rgba(181,122,21,.18)}
+
+  .output{margin-top:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .output .oh{padding:12px 16px;border-bottom:1px solid var(--line-2);display:flex;justify-content:space-between;align-items:center}
+  .output .oh h3{margin:0;font-size:13.5px;letter-spacing:.02em}
+  .output pre{margin:0;padding:16px;font-family:var(--mono);font-size:12px;line-height:1.6;white-space:pre-wrap;color:var(--text);background:#fbfcfe;max-height:360px;overflow:auto}
+  .copybtn{background:var(--brand);color:#fff;border:0;border-radius:7px;padding:7px 14px;font-size:12.5px;font-weight:600;cursor:pointer}
+  .copied{color:var(--above);font-size:12px;font-weight:600;margin-left:10px;opacity:0;transition:opacity .15s}
+  .copied.show{opacity:1}
+
+  details.notes{margin-top:18px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  details.notes summary{cursor:pointer;padding:13px 16px;font-size:13px;font-weight:600;letter-spacing:.01em;list-style:none}
+  details.notes summary::-webkit-details-marker{display:none}
+  details.notes summary::before{content:"\25B8 ";color:var(--brand)}
+  details.notes[open] summary::before{content:"\25BE "}
+  details.notes .nbody{padding:0 18px 18px;font-size:13px;color:var(--muted);line-height:1.6}
+  details.notes .nbody b{color:var(--text)}
+
+  @media (max-width:980px){
+    .wrap{grid-template-columns:1fr;padding:16px 14px 60px}
+    aside{position:sticky;top:0;z-index:20;order:-1;margin:0 -14px 4px;border-radius:0}
+    .console{border-radius:0}
+    .meters,.flags,.cnotes{display:none}
+    .console.expanded .meters,.console.expanded .flags,.console.expanded .cnotes{display:block}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="mast">
+  <div class="mast-inner">
+    <div>
+      <p class="eyebrow">AzComms &nbsp;/&nbsp; Sev 2 Independence QA</p>
+      <h1>Outage QA Grading Tool</h1>
+      <p class="sub">Grade each communication as you review it. Everything starts ungraded: set each attribute to Miss or Met, and click a check to cycle it blank, green check, red X. Only what you mark counts, and misses roll into Findings. Add a note to any item with its "note" button. Scores and the benchmark verdict update live in the panel on the right, and nothing is saved automatically, so copy your results to the ADO card when you finish.</p>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <main>
+
+    <div class="present">
+      <span class="lbl">Comms in this outage</span>
+      <label class="seg"><input type="checkbox" id="pAdv" checked><span class="dot"></span>Advisory</label>
+      <label class="seg"><input type="checkbox" id="pFDP" checked><span class="dot"></span>FDP</label>
+      <label class="seg"><input type="checkbox" id="pUpd" checked><span class="dot"></span>Updates</label>
+      <label class="seg"><input type="checkbox" id="pSRC" checked><span class="dot"></span>SRC</label>
+      <label class="seg"><input type="checkbox" id="pDRS" checked><span class="dot"></span>Mitigation (DRS)</label>
+    </div>
+
+    <!-- EVENT -->
+    <section class="card" id="secEvent">
+      <div class="card-head"><h2>Event Attributes</h2><span class="pill">Event level</span></div>
+      <div class="card-body">
+        <div class="grp">
+          <div class="grp-title">RA Ack SLA (TTA)<span class="hint">RA Ack Time minus RA Time, 10 minute target</span></div>
+          <div class="attr" data-akey="tta" data-sev="pri"><span class="name">RA acknowledged within SLA<span class="sev pri">Primary</span></span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Attributes</div>
+          <div class="attr" data-akey="cloud" data-sev="pri"><span class="name">Correct Cloud reflected in all comms<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="evtype" data-sev="pri"><span class="name">Event Type is "Outage"<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="startend" data-sev="sec"><span class="name">Start / End time present (event or SRC)<span class="sev sec">Secondary</span></span></div>
+          <div class="attr" data-akey="lsi" data-sev="sec"><span class="name">Live Site Incident # present<span class="sev sec">Secondary</span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADVISORY -->
+    <section class="card" id="secAdv">
+      <div class="card-head"><h2>Advisory</h2><span class="maxpts">Attribute only, no points</span></div>
+      <div class="card-body">
+        <div class="grp">
+          <div class="grp-title">Adv SLA (TTP)<span class="hint">EITC to Advisory Sent, 15 minute target</span></div>
+          <div class="attr" data-akey="adv_sla" data-sev="pri"><span class="name">Advisory sent within SLA<span class="sev pri">Primary</span></span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Attributes</div>
+          <div class="attr" data-akey="adv_stage" data-sev="pri"><span class="name">Comm Stage title reads "Active"<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="adv_impact" data-sev="pri"><span class="name">Impacted Customer tab accurate (Service, Sub IDs, Regions)<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="adv_sev" data-sev="sec"><span class="name">Severity correct (Informational / Warning)<span class="sev sec">Secondary</span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FDP -->
+    <section class="card" id="secFDP">
+      <div class="card-head"><h2>FDP</h2><span class="maxpts">8 pts + 2 bonus</span></div>
+      <div class="card-body">
+        <div class="grp">
+          <div class="grp-title">Attributes</div>
+          <div class="attr" data-akey="fdp_stage" data-sev="pri"><span class="name">Comm Stage set to "Active"<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="fdp_impact" data-sev="pri"><span class="name">Impacted Customer tab accurate<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="fdp_sev" data-sev="sec"><span class="name">Severity correct (Informational / Warning)<span class="sev sec">Secondary</span></span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Overall Communication<span class="hint">4 points</span></div>
+          <div class="pt" data-comm="fdp">ACM matches lowside ADO approval<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="fdp">No broken links<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="fdp" data-gram>Grammar, spelling, formatting correct<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="fdp">No internal information<span class="ptval">1 pt</span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Impact Statement<span class="hint">3 points + 1 bonus</span></div>
+          <div class="pt" data-comm="fdp">What is the outage affecting (offerings, regions, control vs data plane)<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="fdp">What will customers see (experience, symptoms, persistence)<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="fdp">Timeline of events (impact start / end)<span class="ptval">1 pt</span></div>
+          <div class="pt bonus" data-comm="fdp" data-bonus>Bonus: complete and accurate workaround<span class="ptval">+1</span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Current Status<span class="hint">1 point + 1 bonus</span></div>
+          <div class="pt" data-comm="fdp">Appropriate cadence (reason stated if past 2 hours)<span class="ptval">1 pt</span></div>
+          <div class="pt bonus" data-comm="fdp" data-bonus>Bonus: detailed status (cause, troubleshooting, teams engaged)<span class="ptval">+1</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- UPDATES -->
+    <section class="card" id="secUpd">
+      <div class="card-head"><h2>Updates</h2><span class="maxpts">averaged across updates</span></div>
+      <div class="card-body">
+        <div class="grp" style="border-bottom:0;padding-bottom:4px">
+          <div class="grp-title">Per update<span class="hint">Any Miss on an update attribute fails that event attribute</span></div>
+          <div id="updateList"></div>
+          <button class="add" id="addUpdate" type="button">+ Add update</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SRC -->
+    <section class="card" id="secSRC">
+      <div class="card-head"><h2>SRC (Simple Resolved Comms)</h2><span class="maxpts">Attribute only, no points</span></div>
+      <div class="card-body">
+        <div class="grp">
+          <div class="grp-title">SRC SLA<span class="hint">Mitigation Declared to SRC Sent</span></div>
+          <div class="attr" data-akey="src_sla" data-sev="pri"><span class="name">SRC sent within SLA<span class="sev pri">Primary</span></span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Attributes</div>
+          <div class="attr" data-akey="src_stage" data-sev="pri"><span class="name">Comm Stage correct (Resolved)<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="src_impact" data-sev="pri"><span class="name">Impacted Customer tab accurate<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="src_sev" data-sev="sec"><span class="name">Severity correct (Informational / Warning)<span class="sev sec">Secondary</span></span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DRS -->
+    <section class="card" id="secDRS">
+      <div class="card-head"><h2>Mitigation Statement (DRS)</h2><span class="maxpts">13 pts + 1 bonus</span></div>
+      <div class="card-body">
+        <div class="grp">
+          <div class="grp-title">Attributes</div>
+          <div class="attr" data-akey="drs_stage" data-sev="pri"><span class="name">Comm Stage changed to "Resolved"<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="drs_impact" data-sev="pri"><span class="name">Impacted Customer tab accurate<span class="sev pri">Primary</span></span></div>
+          <div class="attr" data-akey="drs_sev" data-sev="sec"><span class="name">Severity correct (Informational / Warning)<span class="sev sec">Secondary</span></span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Overall Communication<span class="hint">4 points</span></div>
+          <div class="pt" data-comm="drs">ACM matches lowside ADO approval<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">No broken links<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs" data-gram>Grammar, spelling, formatting correct<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">No internal information<span class="ptval">1 pt</span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">What Do We Know So Far<span class="hint">3 points, reads as cause and effect</span></div>
+          <div class="pt" data-comm="drs">Trigger: how the issue was introduced<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">Problem: the high level issue behind the outage<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">Result: why it caused customer impact<span class="ptval">1 pt</span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">How Did We Respond<span class="hint">4 points + 1 bonus</span></div>
+          <div class="pt" data-comm="drs">Impact Start<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">Detection (method and what was detected)<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">Mitigation efforts (steps to full mitigation)<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">Impact End<span class="ptval">1 pt</span></div>
+          <div class="pt bonus" data-comm="drs" data-bonus>Bonus: problem identified (how cause was found)<span class="ptval">+1</span></div>
+        </div>
+        <div class="grp">
+          <div class="grp-title">Next Steps<span class="hint">2 points</span></div>
+          <div class="pt" data-comm="drs">AKA links use correct cloud domain (Sec vs Nat)<span class="ptval">1 pt</span></div>
+          <div class="pt" data-comm="drs">Cohesion throughout the Mitigation Statement<span class="ptval">1 pt</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- OUTPUT -->
+    <div class="output">
+      <div class="oh"><h3>Results for ADO card</h3>
+        <div><button class="copybtn" id="copyBtn" type="button">Copy results</button><span class="copied" id="copied">Copied</span></div>
+      </div>
+      <pre id="outText"></pre>
+    </div>
+
+    <details class="notes">
+      <summary>How scores and the benchmark are calculated</summary>
+      <div class="nbody">
+        <p><b>Three states.</b> Attributes are Miss, neutral, or Met. Point items cycle blank, green check (met), red X (miss). Neutral means not graded yet and counts for nothing, so a fresh card reads Grade to begin rather than Below.</p>
+        <p><b>Per comm type</b> the score is the points you marked met divided by the points you actually graded (met plus miss), capped at 100 percent. Bonus points are additive only. Neutral items are left out of the math. Advisory and SRC have no points and are graded on attributes only.</p>
+        <p><b>Overall raw score</b> is the average of the scored comm type percentages present (FDP, Updates, DRS).</p>
+        <p><b>Benchmark tiers:</b> Above at 80 percent or higher, At from 60 to 79 percent, Below under 60 percent. The final tier is the worse of the score based tier and the attribute based tier.</p>
+        <p><b>Attribute rules:</b> a single primary Miss, or two or more secondary Misses, forces Below. Exactly one secondary Miss caps at At. Grammar is automatic: it counts how many comms have their Grammar / spelling / formatting check marked Miss, and three or more downgrades the benchmark one tier. When a cap forces Below, the adjusted score is capped at 59 percent.</p>
+        <p><b>Attribute severity:</b> Start/End time and Live Site Incident number are secondary at the event level, Severity is secondary on each comm, and everything else is primary.</p>
+      </div>
+    </details>
+
+  </main>
+
+  <aside>
+    <div class="console" id="console">
+      <div class="verdict v-NA" id="verdict">
+        <div class="vlabel">Adjusted Benchmark</div>
+        <div class="vtier" id="vTier">Grade to begin</div>
+        <div class="vpct" id="vPct">&mdash;</div>
+      </div>
+      <div class="rawrow">
+        <span class="k">Raw quality score</span>
+        <span><span class="v" id="rawPct">&mdash;</span><span class="chip NA" id="rawChip">NA</span></span>
+      </div>
+      <div class="meters" id="meters"></div>
+      <div class="flags">
+        <div class="ft">Adjustment flags</div>
+        <ul id="flagList"><li class="clean">Nothing graded yet</li></ul>
+      </div>
+      <div class="cnotes" id="cNotes" hidden>
+        <div class="ft">Findings</div>
+        <div id="cNotesList"></div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="copyBtn2" type="button">Copy results</button>
+        <button class="btn ghost" id="resetBtn" type="button">Reset</button>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  const $ = s => document.querySelector(s);
+  const $$ = (s,r) => Array.from((r||document).querySelectorAll(s));
+  const app = document.body;
+
+  const noteText = {};
+  let nkeySeq = 0;
+  function esc(s){ return String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+  function cleanText(node, excludeSel){
+    if(!node) return '';
+    const c = node.cloneNode(true);
+    if(excludeSel) c.querySelectorAll(excludeSel).forEach(e=>e.remove());
+    return c.textContent.replace(/\s+/g,' ').trim();
+  }
+  function commOf(el){
+    const uc = el.closest('.update-card');
+    if(uc){ const cards = $$('#updateList .update-card'); return 'Update ' + (cards.indexOf(uc)+1); }
+    const sec = el.closest('section.card');
+    if(!sec) return '';
+    return {secEvent:'Event',secAdv:'Advisory',secSRC:'SRC',secFDP:'FDP',secUpd:'Updates',secDRS:'DRS'}[sec.id] || '';
+  }
+  function labelOf(el){
+    if(el.classList.contains('attr')) return cleanText(el.querySelector('.name'), '.sev');
+    const item = cleanText(el, '.ptval,.tri');
+    const gt = el.closest('.grp') && el.closest('.grp').querySelector('.grp-title');
+    const grp = gt ? cleanText(gt,'.hint') : '';
+    return grp ? grp+': '+item : item;
+  }
+
+  /* ---- tri-state controls ---- */
+  function enhanceControls(root){
+    $$('.pt:not([data-enh])', root).forEach(el=>{
+      el.setAttribute('data-enh','1');
+      if(!el.dataset.state) el.dataset.state = 'na';
+      const tri = document.createElement('span'); tri.className = 'tri';
+      el.insertBefore(tri, el.firstChild);
+    });
+    $$('.attr:not([data-enh])', root).forEach(el=>{
+      el.setAttribute('data-enh','1');
+      if(!el.dataset.state) el.dataset.state = 'na';
+      const sw = document.createElement('div'); sw.className = 'tri-sw';
+      sw.innerHTML = '<button type="button" class="ts-opt" data-v="miss">Miss</button>'+
+                     '<button type="button" class="ts-opt" data-v="na">\u2013</button>'+
+                     '<button type="button" class="ts-opt" data-v="met">Met</button>';
+      el.appendChild(sw);
+    });
+  }
+
+  /* ---- notes ---- */
+  function refreshNoteButtons(){
+    $$('.noteBtn').forEach(b=>{
+      const has = (noteText[b.dataset.for]||'').trim().length > 0;
+      b.classList.toggle('has', has);
+      const t = b.querySelector('.nb-txt'); if(t) t.textContent = has ? 'note \u2022' : 'note';
+    });
+  }
+  function injectNotes(root){
+    $$('.pt, .attr', root).forEach(el=>{
+      if(el.dataset.nprocessed) return;
+      el.dataset.nprocessed = '1';
+      const key = 'n' + (++nkeySeq);
+      el.dataset.nkey = key;
+      const wrap = document.createElement('div'); wrap.className = 'nwrap';
+      const row  = document.createElement('div'); row.className = 'nrow';
+      el.parentNode.insertBefore(wrap, el);
+      row.appendChild(el);
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'noteBtn'; btn.dataset.for = key;
+      btn.title = 'Add or edit a note for this item';
+      btn.innerHTML = '<span class="nb-ico">\u270E</span><span class="nb-txt">note</span>';
+      row.appendChild(btn);
+      const ed = document.createElement('div'); ed.className = 'neditor'; ed.hidden = true; ed.dataset.for = key;
+      ed.innerHTML = '<div class="ne-inner"><div class="ne-tag"></div>'+
+        '<textarea placeholder="Write a note for this item..."></textarea>'+
+        '<div class="ne-actions"><button type="button" class="ne-clear">Clear</button>'+
+        '<button type="button" class="ne-save">Save</button></div></div>';
+      wrap.appendChild(row); wrap.appendChild(ed);
+    });
+    refreshNoteButtons();
+  }
+  function editorFor(k){ return document.querySelector('.neditor[data-for="'+k+'"]'); }
+  function btnFor(k){ return document.querySelector('.noteBtn[data-for="'+k+'"]'); }
+  function openEditor(key){
+    $$('.neditor').forEach(e=>{ if(e.dataset.for!==key && !e.hidden){ e.hidden=true; const b=btnFor(e.dataset.for); if(b) b.classList.remove('open'); }});
+    const ed = editorFor(key); if(!ed) return;
+    const host = document.querySelector('[data-nkey="'+key+'"]');
+    ed.querySelector('.ne-tag').textContent = commOf(host) + '  \u2022  ' + labelOf(host);
+    ed.querySelector('textarea').value = noteText[key] || '';
+    ed.hidden = false;
+    const b = btnFor(key); if(b) b.classList.add('open');
+    ed.querySelector('textarea').focus();
+  }
+  function closeEditor(key){ const ed=editorFor(key); if(!ed) return; ed.hidden=true; const b=btnFor(key); if(b) b.classList.remove('open'); }
+
+  document.addEventListener('click', e=>{
+    const nb = e.target.closest('.noteBtn');
+    if(nb){ e.preventDefault(); const k=nb.dataset.for; const ed=editorFor(k); if(ed && ed.hidden) openEditor(k); else closeEditor(k); return; }
+    const sv = e.target.closest('.ne-save');
+    if(sv){ closeEditor(sv.closest('.neditor').dataset.for); return; }
+    const cl = e.target.closest('.ne-clear');
+    if(cl){ const ed=cl.closest('.neditor'); const k=ed.dataset.for; ed.querySelector('textarea').value=''; noteText[k]=''; refreshNoteButtons(); recompute(); ed.querySelector('textarea').focus(); return; }
+    const opt = e.target.closest('.ts-opt');
+    if(opt){ opt.closest('.attr').dataset.state = opt.dataset.v; recompute(); return; }
+    const pt = e.target.closest('.pt');
+    if(pt){ const s=pt.dataset.state; pt.dataset.state = s==='na' ? 'met' : s==='met' ? 'miss' : 'na'; recompute(); return; }
+  });
+  document.addEventListener('input', e=>{
+    const ta = e.target.closest('.neditor textarea');
+    if(ta){ noteText[ta.closest('.neditor').dataset.for] = ta.value; refreshNoteButtons(); recompute(); }
+  });
+
+  function collectNotes(){
+    const out = [];
+    $$('[data-nkey]').forEach(el=>{
+      const txt = (noteText[el.dataset.nkey]||'').trim();
+      if(!txt) return;
+      const sec = el.closest('section.card'); if(sec && sec.hidden) return;
+      out.push({comm:commOf(el), label:labelOf(el), text:txt});
+    });
+    return out;
+  }
+  function collectFindings(){
+    const out = [];
+    $$('[data-nkey]').forEach(el=>{
+      const sec = el.closest('section.card'); if(sec && sec.hidden) return;
+      const note = (noteText[el.dataset.nkey]||'').trim();
+      let missed = false;
+      if(el.classList.contains('attr')) missed = el.dataset.state==='miss';
+      else if(el.classList.contains('pt') && !el.hasAttribute('data-bonus')) missed = el.dataset.state==='miss';
+      if(missed || note) out.push({comm:commOf(el), label:labelOf(el), missed, note});
+    });
+    return out;
+  }
+
+  /* ---- updates ---- */
+  let updateSeq = 0;
+  const updateList = $('#updateList');
+  function updateTemplate(n){
+    const uid = 'u'+n;
+    const div = document.createElement('div');
+    div.className = 'update-card';
+    div.dataset.uid = uid;
+    div.innerHTML =
+      '<div class="uc-head"><span class="t">Update '+n+'</span>'+
+        '<span><span class="uscore" data-uscore>not graded</span> &nbsp; <button class="rm" type="button" data-rm>Remove</button></span></div>'+
+      '<div class="uc-body">'+
+        '<div class="attr" data-akey="u_stage" data-sev="pri"><span class="name">Comm Stage set to "Active"<span class="sev pri">Primary</span></span></div>'+
+        '<div class="attr" data-akey="u_impact" data-sev="pri"><span class="name">Impacted Customer tab accurate<span class="sev pri">Primary</span></span></div>'+
+        '<div class="attr" data-akey="u_sev" data-sev="sec"><span class="name">Severity correct (Informational / Warning)<span class="sev sec">Secondary</span></span></div>'+
+        '<div class="grp" style="padding-top:10px">'+
+          '<div class="grp-title" style="margin-bottom:6px">Overall Communication<span class="hint">4 points</span></div>'+
+          '<div class="pt" data-comm="upd">ACM matches lowside ADO approval<span class="ptval">1 pt</span></div>'+
+          '<div class="pt" data-comm="upd">No broken links<span class="ptval">1 pt</span></div>'+
+          '<div class="pt" data-comm="upd" data-gram>Grammar, spelling, formatting correct<span class="ptval">1 pt</span></div>'+
+          '<div class="pt" data-comm="upd">No internal information<span class="ptval">1 pt</span></div>'+
+        '</div>'+
+        '<div class="grp" style="padding:10px 0 6px;border-bottom:0">'+
+          '<div class="pt" data-comm="upd">Appropriate cadence<span class="ptval">1 pt</span></div>'+
+          '<div class="grp-title" style="margin:8px 0 4px">Meaningfulness<span class="hint">0 to 2 points</span></div>'+
+          '<div class="mean">'+
+            '<label class="na"><input type="radio" name="'+uid+'m" value="na" checked><span><b>\u2013 Not graded</b></span></label>'+
+            '<label><input type="radio" name="'+uid+'m" value="2"><span><b><span class="sc">2</span> Substantive</b><span class="d">New detailed insight, clear mitigation progress and next steps.</span></span></label>'+
+            '<label><input type="radio" name="'+uid+'m" value="1"><span><b><span class="sc">1</span> Partial</b><span class="d">Some new insight but lacks detail, or procedural plus one qualifier.</span></span></label>'+
+            '<label><input type="radio" name="'+uid+'m" value="0"><span><b><span class="sc">0</span> Procedural</b><span class="d">No new insight, no progress, no customer value.</span></span></label>'+
+          '</div>'+
+        '</div>'+
+      '</div>';
+    return div;
+  }
+  function addUpdate(){ updateSeq++; const card = updateTemplate(updateSeq); updateList.appendChild(card); enhanceControls(card); injectNotes(card); renumber(); recompute(); }
+  function renumber(){ $$('#updateList .update-card').forEach((c,i)=>{ c.querySelector('.t').textContent = 'Update '+(i+1); }); }
+  $('#addUpdate').addEventListener('click', addUpdate);
+  updateList.addEventListener('click', e=>{
+    if(e.target.closest('[data-rm]')){
+      const card = e.target.closest('.update-card');
+      card.querySelectorAll('[data-nkey]').forEach(el=>{ delete noteText[el.dataset.nkey]; });
+      card.remove(); renumber(); recompute();
+    }
+  });
+
+  /* ---- scoring ---- */
+  function syncPresent(){
+    $('#secAdv').hidden = !$('#pAdv').checked;
+    $('#secFDP').hidden = !$('#pFDP').checked;
+    $('#secUpd').hidden = !$('#pUpd').checked;
+    $('#secSRC').hidden = !$('#pSRC').checked;
+    $('#secDRS').hidden = !$('#pDRS').checked;
+  }
+  const tierOf = p => p>=80 ? 'Above' : p>=60 ? 'At' : 'Below';
+  const rank = {Below:0, At:1, Above:2};
+  const worse = (a,b) => rank[a] <= rank[b] ? a : b;
+  const downgrade = t => t==='Above' ? 'At' : 'Below';
+  function astate(key, root){ const el=(root||document).querySelector('.attr[data-akey="'+key+'"]'); return el?el.dataset.state:'na'; }
+
+  function scoreComm(comm, root){
+    let gmax=0, earned=0, bonus=0;
+    $$('.pt[data-comm="'+comm+'"]', root||document).forEach(el=>{
+      const st = el.dataset.state;
+      if(el.hasAttribute('data-bonus')){ if(st==='met') bonus += 1; }
+      else if(st!=='na'){ gmax += 1; if(st==='met') earned += 1; }
+    });
+    return {gmax, earned, bonus};
+  }
+
+  function recompute(){
+    syncPresent();
+    const present = { adv:$('#pAdv').checked, fdp:$('#pFDP').checked, upd:$('#pUpd').checked, drs:$('#pDRS').checked, src:$('#pSRC').checked };
+    const flags = [];
+    let primary = 0, secondary = 0;
+
+    // attribute misses (skip update-card attrs, rolled up separately; skip hidden sections)
+    $$('.attr[data-akey]').forEach(el=>{
+      if(el.closest('.update-card')) return;
+      const sec = el.closest('section.card'); if(sec && sec.hidden) return;
+      if(el.dataset.state==='miss'){
+        if(el.dataset.sev==='sec'){ secondary++; flags.push(['warn','Secondary Miss: '+labelOf(el)+' ('+commOf(el)+')']); }
+        else { primary++; flags.push(['bad','Primary Miss: '+labelOf(el)+' ('+commOf(el)+')']); }
+      }
+    });
+
+    // scored comms
+    let fdpPct=null, drsPct=null, updPct=null;
+    if(present.fdp){ const s=scoreComm('fdp'); if(s.gmax>0) fdpPct=Math.min(100, Math.round((s.earned+s.bonus)/s.gmax*100)); }
+    if(present.drs){ const s=scoreComm('drs'); if(s.gmax>0) drsPct=Math.min(100, Math.round((s.earned+s.bonus)/s.gmax*100)); }
+    if(present.upd){
+      const cards = $$('#updateList .update-card');
+      let sum=0, n=0, stageMiss=false, impactMiss=false, sevMiss=false;
+      cards.forEach(c=>{
+        const s = scoreComm('upd', c);
+        let gmax=s.gmax, earned=s.earned;
+        const mSel = c.querySelector('input[type=radio]:checked');
+        const mv = mSel ? mSel.value : 'na';
+        if(mv!=='na'){ gmax += 2; earned += parseInt(mv,10); }
+        const usc = c.querySelector('[data-uscore]');
+        if(gmax>0){ const pc=Math.round(earned/gmax*100); sum+=pc; n++; usc.textContent = pc+'%'; }
+        else usc.textContent = 'not graded';
+        if(astate('u_stage',c)==='miss') stageMiss=true;
+        if(astate('u_impact',c)==='miss') impactMiss=true;
+        if(astate('u_sev',c)==='miss') sevMiss=true;
+      });
+      updPct = n ? Math.round(sum/n) : null;
+      if(stageMiss){ primary++; flags.push(['bad','Primary Miss: Update Comm Stage (an update)']); }
+      if(impactMiss){ primary++; flags.push(['bad','Primary Miss: Update Impacted Customer tab (an update)']); }
+      if(sevMiss){ secondary++; flags.push(['warn','Secondary Miss: Update Severity (an update)']); }
+    }
+
+    // grammar: count comms whose grammar check is marked Miss
+    let grErr = 0;
+    $$('.pt[data-gram]').forEach(el=>{
+      const sec = el.closest('section.card'); if(sec && sec.hidden) return;
+      if(el.dataset.state==='miss') grErr++;
+    });
+
+    const parts = [fdpPct, updPct, drsPct].filter(v => v !== null);
+    const hasScored = parts.length > 0;
+    const rawPct = hasScored ? Math.round(parts.reduce((a,b)=>a+b,0)/parts.length) : null;
+    const rawTier = hasScored ? tierOf(rawPct) : 'NA';
+
+    let attrTier = 'Above';
+    if(primary >= 1 || secondary >= 2) attrTier = 'Below';
+    else if(secondary === 1) attrTier = 'At';
+
+    let finalTier;
+    if(hasScored) finalTier = worse(rawTier, attrTier);
+    else finalTier = (attrTier==='Above') ? 'NA' : attrTier;
+
+    if(grErr >= 3){
+      finalTier = (finalTier==='NA') ? 'Below' : downgrade(finalTier);
+      flags.push(['bad','3 or more grammar Misses ('+grErr+'): benchmark downgraded']);
+    } else if(grErr >= 1){
+      flags.push(['info','Grammar Misses: '+grErr+' comm'+(grErr>1?'s':'')+' (downgrade at 3)']);
+    }
+
+    let adjPct = rawPct;
+    if(hasScored){
+      if(finalTier==='Below') adjPct = Math.min(rawPct, 59);
+      else if(finalTier==='At') adjPct = Math.min(rawPct, 79);
+    }
+
+    const verdict = $('#verdict');
+    verdict.className = 'verdict v-' + finalTier;
+    $('#vTier').textContent = finalTier==='NA' ? 'Grade to begin' :
+      finalTier==='Above' ? 'Above Benchmark' : finalTier==='At' ? 'At Benchmark' : 'Below Benchmark';
+    $('#vPct').innerHTML = hasScored ? ('Adjusted '+adjPct+'%') : '&mdash;';
+    $('#rawPct').innerHTML = hasScored ? rawPct+'%' : '&mdash;';
+    $('#rawChip').textContent = rawTier==='NA' ? 'NA' : rawTier;
+    $('#rawChip').className = 'chip ' + rawTier;
+
+    const rows = [];
+    if(present.adv) rows.push(['Advisory', 'attr', null]);
+    if(present.fdp) rows.push(['FDP', 'score', fdpPct]);
+    if(present.upd) rows.push(['Updates', 'score', updPct]);
+    if(present.src) rows.push(['SRC', 'attr', null]);
+    if(present.drs) rows.push(['DRS', 'score', drsPct]);
+    $('#meters').innerHTML = rows.map(function(r){
+      const nm=r[0], type=r[1], pc=r[2];
+      if(type==='attr') return '<div class="meter faint"><div class="top"><span class="nm">'+nm+'</span><span class="pc">attributes only</span></div><div class="bar"><div class="fill" style="width:100%;background:#4a5c85"></div></div></div>';
+      if(pc===null) return '<div class="meter faint"><div class="top"><span class="nm">'+nm+'</span><span class="pc">not graded</span></div><div class="bar"></div></div>';
+      const t=tierOf(pc); const col=t==='Above'?'var(--above)':t==='At'?'var(--at)':'var(--below)';
+      return '<div class="meter"><div class="top"><span class="nm">'+nm+'</span><span class="pc">'+pc+'%</span></div><div class="bar"><div class="fill" style="width:'+pc+'%;background:'+col+'"></div></div></div>';
+    }).join('');
+
+    const flagEl = $('#flagList');
+    if(flags.length===0){ flagEl.innerHTML = '<li class="clean">'+(hasScored?'No misses. Scoring on quality only.':'Nothing graded yet')+'</li>'; }
+    else {
+      const ord={bad:0,warn:1,info:2};
+      flags.sort((a,b)=>ord[a[0]]-ord[b[0]]);
+      flagEl.innerHTML = flags.map(f=>'<li class="'+f[0]+'">'+esc(f[1])+'</li>').join('');
+    }
+
+    const cNotes = collectNotes();
+    const cBox = $('#cNotes'), cList = $('#cNotesList');
+    if(cNotes.length){
+      const groups = [], idx = {};
+      cNotes.forEach(n=>{ if(!(n.comm in idx)){ idx[n.comm]=groups.length; groups.push({comm:n.comm, items:[]}); } groups[idx[n.comm]].items.push(n); });
+      cList.innerHTML = groups.map(g=>'<div class="cn-grp"><div class="cn-comm">'+esc(g.comm)+'</div>'+
+        g.items.map(n=>'<div class="cn-item"><span class="cn-lbl">'+esc(n.label)+'</span><span class="cn-txt">'+esc(n.text)+'</span></div>').join('')+'</div>').join('');
+      cBox.hidden = false;
+    } else { cBox.hidden = true; cList.innerHTML=''; }
+
+    buildOutput({present, rawPct, rawTier, adjPct, finalTier, fdpPct, updPct, drsPct, grErr, primary, secondary, hasScored});
+  }
+
+  function tierName(t){ return t==='Above'?'Above Benchmark':t==='At'?'At Benchmark':t==='Below'?'Below Benchmark':'Not graded'; }
+
+  function buildOutput(d){
+    const L = [];
+    L.push('QA Findings');
+    L.push('');
+    L.push('Per comm type:');
+    if(d.present.adv) L.push('  Advisory ..... attributes only');
+    if(d.present.fdp) L.push('  FDP .......... '+(d.fdpPct!=null?d.fdpPct+'%':'not graded'));
+    if(d.present.upd) L.push('  Updates ...... '+(d.updPct!=null?d.updPct+'%':'not graded'));
+    if(d.present.src) L.push('  SRC .......... attributes only');
+    if(d.present.drs) L.push('  DRS .......... '+(d.drsPct!=null?d.drsPct+'%':'not graded'));
+    L.push('');
+    L.push('Raw quality score: '+(d.hasScored?d.rawPct+'% ('+tierName(d.rawTier)+')':'not graded'));
+    L.push('Adjusted score:    '+(d.hasScored?d.adjPct+'%':'-'));
+    L.push('FINAL BENCHMARK:   '+tierName(d.finalTier));
+    L.push('');
+    L.push('Attribute misses: '+d.primary+' primary, '+d.secondary+' secondary');
+    L.push('Grammar Misses: '+d.grErr+' comm'+(d.grErr===1?'':'s')+(d.grErr>=3?' (downgrade applied)':''));
+
+    const items = collectFindings();
+    if(items.length){
+      L.push(''); L.push('Findings:');
+      let cur=null;
+      items.forEach(it=>{
+        if(it.comm!==cur){ L.push('  ['+it.comm+']'); cur=it.comm; }
+        L.push('    - '+(it.missed?'MISS':'NOTE')+'  '+it.label);
+        if(it.note) L.push('             > '+it.note.replace(/\s*\n\s*/g,' / '));
+      });
+    }
+    $('#outText').textContent = L.join('\n');
+  }
+
+  function copyResults(){
+    const txt = $('#outText').textContent;
+    const done = ()=>{ const c=$('#copied'); c.classList.add('show'); setTimeout(()=>c.classList.remove('show'),1400); };
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(done).catch(fallback); }
+    else fallback();
+    function fallback(){
+      const r=document.createRange(); r.selectNode($('#outText'));
+      const sel=window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      try{ document.execCommand('copy'); }catch(e){}
+      sel.removeAllRanges(); done();
+    }
+  }
+  $('#copyBtn').addEventListener('click', copyResults);
+  $('#copyBtn2').addEventListener('click', copyResults);
+
+  function doReset(){
+    $$('.pt').forEach(el=>el.dataset.state='na');
+    $$('.attr').forEach(el=>el.dataset.state='na');
+    ['pAdv','pSRC','pFDP','pUpd','pDRS'].forEach(id=>{ const el=$('#'+id); if(el) el.checked=true; });
+    Object.keys(noteText).forEach(k=>delete noteText[k]);
+    $$('.neditor').forEach(e=>e.hidden=true);
+    $$('.noteBtn').forEach(b=>b.classList.remove('open'));
+    updateList.innerHTML=''; updateSeq=0; addUpdate();
+    refreshNoteButtons(); recompute();
+  }
+  const resetBtn = $('#resetBtn');
+  let resetArmed = false, resetTimer = null;
+  resetBtn.addEventListener('click', ()=>{
+    if(!resetArmed){
+      resetArmed = true; resetBtn.textContent = 'Confirm reset'; resetBtn.classList.add('arm');
+      resetTimer = setTimeout(()=>{ resetArmed=false; resetBtn.textContent='Reset'; resetBtn.classList.remove('arm'); }, 3000);
+      return;
+    }
+    clearTimeout(resetTimer); resetArmed=false; resetBtn.textContent='Reset'; resetBtn.classList.remove('arm');
+    doReset();
+  });
+
+  $('#verdict').addEventListener('click', ()=>{
+    if(window.matchMedia('(max-width:980px)').matches){ $('#console').classList.toggle('expanded'); }
+  });
+
+  app.addEventListener('change', recompute);
+
+  enhanceControls(document);
+  injectNotes(document);
+  addUpdate();
+  recompute();
+})();
+</script>
+</body>
+</html>
