@@ -97,6 +97,7 @@
   .nwrap{margin:3px 0}
   .nrow{display:flex;align-items:stretch;gap:6px}
   .nrow > .pt,.nrow > .attr{flex:1;margin:0}
+  .nrow > .mean{flex:1;margin-top:0}
   .noteBtn{flex:none;align-self:center;display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);background:#fff;color:var(--muted-2);border-radius:6px;padding:5px 9px;font-size:11px;cursor:pointer;font-family:var(--sans);white-space:nowrap;height:fit-content}
   .noteBtn:hover{border-color:var(--brand);color:var(--brand)}
   .noteBtn .nb-ico{font-size:11px;line-height:1}
@@ -437,8 +438,11 @@
     if(!sec) return '';
     return {secEvent:'Event',secAdv:'Advisory',secSRC:'SRC',secFDP:'FDP',secUpd:'Updates',secDRS:'DRS'}[sec.id] || '';
   }
+  const meanNames = {"2":"Substantive", "1":"Partial", "0":"Procedural"};
+  function meanValue(el){ const sel = el.querySelector('input[type=radio]:checked'); return sel ? sel.value : 'na'; }
   function labelOf(el){
     if(el.classList.contains('attr')) return cleanText(el.querySelector('.name'), '.sev');
+    if(el.classList.contains('mean')) return 'Meaningfulness';
     const item = cleanText(el, '.ptval,.tri');
     const gt = el.closest('.grp') && el.closest('.grp').querySelector('.grp-title');
     const grp = gt ? cleanText(gt,'.hint') : '';
@@ -473,7 +477,7 @@
     });
   }
   function injectNotes(root){
-    $$('.pt, .attr', root).forEach(el=>{
+    $$('.pt, .attr, .mean', root).forEach(el=>{
       if(el.dataset.nprocessed) return;
       el.dataset.nprocessed = '1';
       const key = 'n' + (++nkeySeq);
@@ -542,13 +546,17 @@
     $$('[data-nkey]').forEach(el=>{
       const sec = el.closest('section.card'); if(sec && sec.hidden) return;
       const note = (noteText[el.dataset.nkey]||'').trim();
-      let kind = null;
+      let kind = null, label = labelOf(el);
       if(el.classList.contains('attr')) kind = el.dataset.state==='miss' ? 'miss' : null;
+      else if(el.classList.contains('mean')){
+        const v = meanValue(el);
+        if(v!=='na'){ kind = 'mean'; label = 'Meaningfulness: '+meanNames[v]+' ('+v+'/2)'; }
+      }
       else if(el.classList.contains('pt')){
         if(el.hasAttribute('data-bonus')) kind = el.dataset.state==='met' ? 'bonus' : null;
         else kind = el.dataset.state==='miss' ? 'miss' : null;
       }
-      if(kind || note) out.push({comm:commOf(el), label:labelOf(el), kind, note});
+      if(kind || note) out.push({comm:commOf(el), label, kind, note});
     });
     return out;
   }
@@ -754,7 +762,7 @@
     const badge = (label,t)=>{ const c=tierColors(t); return '<span style="display:inline-block;padding:3px 11px;border-radius:999px;font-weight:700;font-size:11.5px;letter-spacing:.03em;background:'+c.bg+';color:'+c.fg+';">'+esc(label)+'</span>'; };
     const tag = kind=>{
       const c = kind==='miss' ? {bg:'#FAE7E9',fg:'#822530'} : kind==='bonus' ? {bg:'#E4F3EC',fg:'#0f5e43'} : {bg:'#E8EFFB',fg:'#2F5D97'};
-      const label = kind==='miss' ? 'MISS' : kind==='bonus' ? 'BONUS' : 'NOTE';
+      const label = kind==='miss' ? 'MISS' : kind==='bonus' ? 'BONUS' : kind==='mean' ? 'SCORE' : 'NOTE';
       return '<span style="display:inline-block;padding:1px 7px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.04em;margin-right:6px;background:'+c.bg+';color:'+c.fg+';">'+label+'</span>';
     };
 
@@ -828,7 +836,7 @@
       let cur=null;
       items.forEach(it=>{
         if(it.comm!==cur){ L.push('  ['+it.comm+']'); cur=it.comm; }
-        L.push('    - '+(it.kind==='miss'?'MISS':it.kind==='bonus'?'BONUS':'NOTE')+'  '+it.label);
+        L.push('    - '+(it.kind==='miss'?'MISS':it.kind==='bonus'?'BONUS':it.kind==='mean'?'SCORE':'NOTE')+'  '+it.label);
         if(it.note) L.push('             > '+it.note.replace(/\s*\n\s*/g,' / '));
       });
     }
